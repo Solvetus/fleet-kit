@@ -112,7 +112,7 @@ Or `fleet-kit-check --form-pages /en,/pt [--dist dist] [--headers public/_header
 
 ## Tests and releases
 
-`npm test` (`node --test`, no dependencies): the guard's 11 behaviours asserted directly, the shipped self-test and five planted-bug guards it must catch, the loader against a stubbed DOM, and one planted failure per gate over a throwaway dist. Semver; see [CHANGELOG](CHANGELOG.md). A `v*` tag creates the GitHub Release from the tag message (`release.yml`, `gh` CLI only).
+`npm test` (`node --test`, no dependencies): the guard's 11 behaviours asserted directly, the shipped self-test and five planted-bug guards it must catch, the loader against a stubbed DOM, and one planted failure per gate over a throwaway dist. Semver; see [CHANGELOG](CHANGELOG.md). A `v*` tag creates the GitHub Release from the tag message (`release.yml`, `gh` CLI only) and publishes to npm through GitHub OIDC trusted publishing, with provenance (`publish.yml`, no token stored). Verify an install with `npm audit signatures`; 1.0.0 was published by hand and has no provenance, 1.0.1 and later do.
 
 ## License
 

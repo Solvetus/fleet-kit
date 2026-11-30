@@ -2,6 +2,12 @@
 
 All notable changes. Semver.
 
+## 1.0.1 — 2026-11-30
+
+No code change. First release published by the `publish.yml` workflow through GitHub OIDC trusted publishing, with npm provenance. 1.0.0 was published by hand to create the package.
+
+- README: how releases are published and how to verify provenance (`npm audit signatures`).
+
 ## 1.0.0 — 2026-11-30
 
 First release, extracted from solvetus.com v2.45.0.

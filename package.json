@@ -1,6 +1,6 @@
 {
   "name": "@solvetus/fleet-kit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Contact-form spam protection for Cloudflare-hosted sites: honeypot, timing and fail-closed Turnstile verification, a lazy browser loader and build gates. No runtime dependencies.",
   "license": "MIT",
   "author": "Solvetus",
