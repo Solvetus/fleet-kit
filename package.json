@@ -1,0 +1,30 @@
+{
+  "name": "@solvetus/fleet-kit",
+  "version": "1.0.0",
+  "description": "Contact-form spam protection for Cloudflare-hosted sites: honeypot, timing and fail-closed Turnstile verification, a lazy browser loader and build gates. No runtime dependencies.",
+  "license": "MIT",
+  "author": "Solvetus",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/Solvetus/fleet-kit.git" },
+  "homepage": "https://github.com/Solvetus/fleet-kit#readme",
+  "bugs": "https://github.com/Solvetus/fleet-kit/issues",
+  "keywords": ["turnstile", "cloudflare", "spam", "contact-form", "honeypot", "astro", "csp"],
+  "engines": { "node": ">=20" },
+  "sideEffects": false,
+  "exports": {
+    "./contact-guard": { "types": "./src/contact-guard.d.ts", "default": "./src/contact-guard.mjs" },
+    "./turnstile-client": { "types": "./src/turnstile-client.d.ts", "default": "./src/turnstile-client.mjs" },
+    "./gates": { "types": "./src/gates.d.ts", "default": "./src/gates.mjs" },
+    "./astro": { "types": "./src/astro.d.ts", "default": "./src/astro.mjs" },
+    "./package.json": "./package.json"
+  },
+  "bin": { "fleet-kit-check": "./bin/check.mjs" },
+  "files": ["src", "bin", "README.md", "CHANGELOG.md", "LICENSE"],
+  "peerDependencies": { "astro": ">=5" },
+  "peerDependenciesMeta": { "astro": { "optional": true } },
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "test": "node --test",
+    "prepublishOnly": "node --test"
+  }
+}
