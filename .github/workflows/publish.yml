@@ -23,6 +23,7 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - run: npm ci
       - run: node --test
       - name: Publish unless this version is already on npm
         run: |

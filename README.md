@@ -1,6 +1,6 @@
 # @solvetus/fleet-kit
 
-Contact-form spam protection for sites on Cloudflare: a honeypot, a minimum time-to-submit and **fail-closed Cloudflare Turnstile verification** on the server, a lazy browser loader, and build gates that keep it that way. MIT, **no runtime dependencies**, framework-agnostic core with a thin Astro integration.
+Two things for Solvetus fleet sites. (1) Contact-form spam protection on Cloudflare: a honeypot, a minimum time-to-submit and **fail-closed Cloudflare Turnstile verification** on the server, a lazy browser loader, and build gates that keep it that way. (2) Since 1.1.0, a static **savable-entry check for Sveltia CMS sites** (`cms-check`). MIT, **no runtime dependencies**, framework-agnostic core with a thin Astro integration.
 
 Extracted from [solvetus.com](https://solvetus.com) (v2.45.0), which consumes this package itself.
 
@@ -11,6 +11,8 @@ Extracted from [solvetus.com](https://solvetus.com) (v2.45.0), which consumes th
 | `@solvetus/fleet-kit/gates` | build gates (CSP scope, form-pages-only, site key, `.env`, guard self-test) | Node, build time |
 | `@solvetus/fleet-kit/astro` | Astro integration that runs the gates after `astro build` | Node, build time |
 | `fleet-kit-check` (bin) | the same gates for non-Astro build chains | Node, build time |
+| `@solvetus/fleet-kit/cms-check` | `cmsCheckProblems`: is every Sveltia entry savable, and can a save change content? | Node, build time |
+| `fleet-kit-cms-check` (bin) | the same check as a command | Node, build time |
 
 Install, exact-pinned: `npm i -E @solvetus/fleet-kit`.
 
@@ -110,9 +112,27 @@ Or `fleet-kit-check --form-pages /en,/pt [--dist dist] [--headers public/_header
 
 `ALLOW_TEST_TURNSTILE=1` is for the local end-to-end build only (Cloudflare's test keys: sitekey `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`).
 
+## CMS check (Sveltia)
+
+`fleet-kit-cms-check [--root .] [--config public/admin/config.yml] [--rules savable,declared,comments,whitespace]` reads the site's Sveltia `config.yml` and every content file it names (YAML, JSON, Markdown front matter; `multiple_folders`, `multiple_files`, `{{locale}}` file paths and `single_file`), and exits 1 on any problem. Put it at the start of `npm run build`. It needs the `yaml` package in the site (an optional peer dependency; nothing else is required).
+
+| Rule | Fails when | Why it matters |
+|---|---|---|
+| `savable` | a field Sveltia treats as required is empty (`required` defaults to true; an empty list counts as empty); a list is outside `min`/`max`; a string breaks its `pattern`; a number is outside `min`/`max` or not a number; a select holds a value that is not an option | Sveltia refuses to save the entry, so the owner cannot edit it |
+| `declared` | a content file has a key (or a markdown body) that `config.yml` does not declare | Sveltia drops it on the next save |
+| `comments` | a `#` comment in a YAML file or in front matter | Sveltia drops comments on save, so nothing meaningful may live there |
+| `whitespace` | a string starts or ends with whitespace (NBSP and U+202F included) | Sveltia trims it on save; the template must own the spacing |
+
+Sveltia semantics used: with i18n on, a field is checked in the default locale, and in the other locales only when it has `i18n: true`; an optional object or list that is empty is not descended into; `hidden` and `code` fields are skipped. This is a fast static approximation: the ground truth is a real save in Sveltia's local-repository mode, which the private `solvetus-OPS-fleetkit` repo's `tools/cms-harness` automates. Not covered: TOML files, `nested` folder collections, `filter`, and editor-side widget limits (for example image types).
+
+```js
+import { cmsCheckProblems } from "@solvetus/fleet-kit/cms-check";
+const problems = cmsCheckProblems({ root: ".", rules: ["savable", "declared"] }); // [] = pass
+```
+
 ## Tests and releases
 
-`npm test` (`node --test`, no dependencies): the guard's 11 behaviours asserted directly, the shipped self-test and five planted-bug guards it must catch, the loader against a stubbed DOM, and one planted failure per gate over a throwaway dist. Semver; see [CHANGELOG](CHANGELOG.md). A `v*` tag creates the GitHub Release from the tag message (`release.yml`, `gh` CLI only) and publishes to npm through GitHub OIDC trusted publishing, with provenance (`publish.yml`, no token stored). Verify an install with `npm audit signatures`; 1.0.0 was published by hand and has no provenance, 1.0.1 and later do.
+`npm test` (`node --test`, no dependencies): the guard's 11 behaviours asserted directly, the shipped self-test and five planted-bug guards it must catch, the loader against a stubbed DOM, and one planted failure per gate over a throwaway dist, and for the CMS check a clean fixture site plus one planted failure per rule and per i18n structure. The test suite needs `npm ci` (the one devDependency is `yaml`, for the CMS check fixtures). Semver; see [CHANGELOG](CHANGELOG.md). A `v*` tag creates the GitHub Release from the tag message (`release.yml`, `gh` CLI only) and publishes to npm through GitHub OIDC trusted publishing, with provenance (`publish.yml`, no token stored). Verify an install with `npm audit signatures`; 1.0.0 was published by hand and has no provenance, 1.0.1 and later do.
 
 ## License
 

@@ -2,6 +2,15 @@
 
 All notable changes. Semver.
 
+## 1.1.0 — 2026-12-03
+
+New: a static savable-entry check for Sveltia CMS sites. The Turnstile code (`contact-guard`, `turnstile-client`, `gates`, `astro`) is byte-identical to 1.0.1.
+
+- `cms-check` subpath (`cmsCheckProblems`) and `fleet-kit-cms-check` bin. Reads the site's Sveltia `config.yml` and content files and reports four rules: `savable` (a required field that is empty, list min/max, pattern, number range, select options), `declared` (a key config does not declare), `comments` (a `#` comment), `whitespace` (a string with whitespace at its edge).
+- `yaml` is an optional peer dependency, resolved from the site; the kit still has no runtime dependencies.
+- Fix: `bin` paths are written without `./`, so `npm publish` no longer prints "bin[fleet-kit-check] … was invalid and removed" (the bin link worked before as well).
+- Tests: a clean fixture site plus one planted failure per rule and per i18n structure (16 tests, 68 in all). `yaml` 2.9.1 is the kit's only devDependency; `ci.yml` and `publish.yml` run `npm ci` before the tests.
+
 ## 1.0.1 — 2026-11-30
 
 No code change. First release published by the `publish.yml` workflow through GitHub OIDC trusted publishing, with npm provenance. 1.0.0 was published by hand to create the package.
