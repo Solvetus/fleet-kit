@@ -7,7 +7,8 @@
  *   savable     a field Sveltia treats as required is empty, so the entry cannot be saved;
  *               list min/max, string pattern, number min/max and select options are checked too
  *   declared    a key in a content file that config.yml does not declare: Sveltia drops it on save
- *   comments    a `#` comment in a YAML file or in front matter: Sveltia drops it on save
+ *   comments    a `#` comment in a YAML file or in front matter: Sveltia drops it on save; after a plain
+ *               (unquoted) value on the same line it is named as text cut short ("a ' #' ends a plain YAML value")
  *   whitespace  a string with whitespace at either edge (NBSP and U+202F included): Sveltia trims it
  *
  * Sveltia semantics used (5.x): `required` defaults to true (an array names the
@@ -126,21 +127,47 @@ function parseContent(yaml, abs, format) {
   }
   const doc = yaml.parseDocument(yamlText);
   if (doc.errors.length) return { parseError: doc.errors[0].message };
-  const lineOf = (off) => yamlText.slice(0, off).split("\n").length + offsetLines;
-  const comments = [];
-  const note = (n, c, off, shift = 0) => comments.push({ line: Math.max(1 + offsetLines, lineOf(off ?? 0) + shift), text: String(c).trim().split("\n")[0].slice(0, 70) });
-  if (doc.commentBefore) note(doc, doc.commentBefore, 0);
-  if (doc.comment) note(doc, doc.comment, yamlText.length);
-  yaml.visit(doc, {
-    Node(_, n) {
-      const off = n.range?.[0];
-      if (n.commentBefore) note(n, n.commentBefore, off, -String(n.commentBefore).split("\n").length);
-      if (n.comment) note(n, n.comment, n.range?.[1] ?? off);
-    },
-  });
   const data = doc.toJS() ?? {};
-  return { data, body, comments };
+  return { data, body, comments: commentsOf(yaml, yamlText, offsetLines) };
 }
+
+/**
+ * Every `#` comment token in the YAML (from the CST, so lines are exact), classified:
+ *   plain    the comment follows a plain (unquoted) scalar on the same line: ` #` cut the value short
+ *   leading  part of the comment block that starts at the first line of the YAML (no blank line, no content before it)
+ *   other    any other comment
+ */
+function commentsOf(yaml, src, offsetLines) {
+  const found = [];
+  const plainEnds = new Set();
+  const visit = (n) => {
+    if (Array.isArray(n)) return n.forEach(visit);
+    if (!n || typeof n !== "object") return;
+    if (n.type === "comment") found.push(n);
+    if (n.type === "scalar" && Array.isArray(n.end)) {
+      for (const t of n.end) {
+        if (t.type === "newline") break;
+        if (t.type === "comment") plainEnds.add(t.offset);
+      }
+    }
+    for (const v of Object.values(n)) if (v && typeof v === "object") visit(v);
+  };
+  visit([...new yaml.Parser().parse(src)]);
+  return found
+    .sort((a, b) => a.offset - b.offset)
+    .map((t) => ({
+      line: src.slice(0, t.offset).split("\n").length + offsetLines,
+      text: t.source.replace(/^#\s*/, "").trim().slice(0, 70),
+      source: t.source.trim().slice(0, 70),
+      kind: plainEnds.has(t.offset) ? "plain" : /^(?:#[^\n]*\n)*$/.test(src.slice(0, t.offset).replace(/\r\n/g, "\n")) ? "leading" : "other",
+    }));
+}
+
+const PLAIN_HASH = "a ' #' ends a plain YAML value; quote it if it was text";
+const commentMessage = (c) =>
+  c.kind === "plain"
+    ? `${PLAIN_HASH} (the value stops before "${c.source}")`
+    : `comment "${c.text}" — Sveltia drops comments on save; move it to a config.yml hint or the repo docs`;
 
 const requiredFor = (f, locale) => {
   const r = f.required ?? true;
@@ -217,10 +244,14 @@ function edgeStrings(v, path, out) {
 }
 
 /**
- * @param {{ root?: string, config?: string, rules?: string[], yaml?: any }} [opts]
+ * @param {{ root?: string, config?: string, rules?: string[], yaml?: any, normalise?: boolean }} [opts]
+ *   normalise: the gate before a normalisation pass (a save of every entry). Runs the `comments` rule
+ *   only and leaves out the leading block at line 1 (a save drops it, which is the point of the pass);
+ *   any other comment would be dropped or would cut a value short, so the pass must not start.
  * @returns {string[]} problems, one line each: `<file> [rule] <path>: <message>`
  */
-export function cmsCheckProblems({ root = ".", config = "public/admin/config.yml", rules = RULES, yaml } = {}) {
+export function cmsCheckProblems({ root = ".", config = "public/admin/config.yml", rules = RULES, yaml, normalise = false } = {}) {
+  if (normalise) rules = ["comments"];
   const problems = [];
   const cfgPath = join(root, config);
   if (!existsSync(cfgPath)) return [`cms-check: ${config} not found in ${root}`];
@@ -253,7 +284,7 @@ export function cmsCheckProblems({ root = ".", config = "public/admin/config.yml
           const noBody = { ...res.data };
           edgeStrings(noBody, "", out);
         }
-        if (on.has("comments")) for (const c of res.comments) out.push(["comments", `line ${c.line}`, `comment "${c.text}" — Sveltia drops comments on save; move it to a config.yml hint or the repo docs`]);
+        if (on.has("comments")) for (const c of res.comments) if (!normalise || c.kind !== "leading") out.push(["comments", `line ${c.line}`, commentMessage(c)]);
         for (const [rule, path, msg] of out) if (on.has(rule)) problems.push(`${rel} [${rule}] ${path}: ${msg}`);
       }
     }

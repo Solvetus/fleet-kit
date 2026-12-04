@@ -8,6 +8,11 @@ export interface CmsCheckOptions {
   rules?: string[];
   /** Inject a YAML implementation (the `yaml` package) instead of resolving it. */
   yaml?: unknown;
+  /**
+   * The gate before a normalisation pass: runs the `comments` rule only and reports every comment
+   * except the leading block at line 1 of the YAML (empty = the pass may start). Since 1.1.1.
+   */
+  normalise?: boolean;
 }
 /** Problems as `<file> [rule] <path>: <message>`; empty = pass. */
 export declare function cmsCheckProblems(options?: CmsCheckOptions): string[];

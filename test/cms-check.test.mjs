@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { cmsCheckProblems } from "../src/cms-check.mjs";
 
 const CONFIG = `
@@ -137,6 +139,65 @@ test("planted comments: a leading block, a line inside a list, a trailing commen
   assert.ok(has(run((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("- name: One", "# note\n  - name: One"); }), "[comments]"));
   assert.ok(has(run((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("heading: Hi", "heading: Hi # trailing"); }), "[comments]"));
   assert.ok(has(run((f) => { f["src/content/blog/en/a.md"] = f["src/content/blog/en/a.md"].replace("title: Hello", "# fm note\ntitle: Hello"); }), "blog/en/a.md", "[comments]", "line 2"));
+});
+
+// ---- comments: a ' #' inside a plain value (1.1.1) ------------------------------
+const PLAIN = "a ' #' ends a plain YAML value; quote it if it was text";
+
+test("planted plain ' #': a plain value cut short by ' #' is named, with file and line, in YAML, in a list item and in front matter", () => {
+  const yamlCut = run((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("heading: Hi", "heading: The setup travels after the #, which browsers never send"); });
+  assert.ok(has(yamlCut, "src/content/home/index.en.yaml", "[comments]", "line 1", PLAIN), yamlCut.join("\n"));
+  const listCut = run((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("- name: One", "- name: One #2 of three"); });
+  assert.ok(has(listCut, "index.en.yaml", "line 6", PLAIN), listCut.join("\n"));
+  const fmCut = run((f) => { f["src/content/blog/en/a.md"] = f["src/content/blog/en/a.md"].replace("code: AB", "code: AB # the code"); });
+  assert.ok(has(fmCut, "blog/en/a.md", "line 5", PLAIN), fmCut.join("\n"));
+});
+
+test("plain ' #': a comment after a quoted value, after a key or on its own line keeps the plain comments message", () => {
+  for (const text of [`heading: "Hi" # note`, `heading: # note\n  Hi`, `# note\nheading: Hi`]) {
+    const p = run((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("heading: Hi", text); });
+    assert.ok(has(p, "[comments]", "Sveltia drops comments on save") && !has(p, PLAIN), `${text}\n${p.join("\n")}`);
+  }
+});
+
+// ---- normalise: refuse while a comment is not the leading block at line 1 (1.1.1) ----
+const norm = (mutate) => cmsCheckProblems({ root: site(mutate), normalise: true });
+
+test("normalise: a clean site and a leading block comment at line 1 (YAML or first front-matter line) may be normalised", () => {
+  assert.deepEqual(norm(), []);
+  assert.deepEqual(norm((f) => {
+    f["src/content/home/index.en.yaml"] = `# header, moved to a config.yml hint\n# second line\n` + f["src/content/home/index.en.yaml"];
+    f["src/content/blog/en/a.md"] = f["src/content/blog/en/a.md"].replace("---\n", "---\n# fm header\n");
+  }), []);
+});
+
+test("planted normalise: an inline comment, a comment between keys, and a block that does not start at line 1 refuse, naming file and line", () => {
+  const inline = norm((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("heading: Hi", "heading: Hi # cut"); });
+  assert.ok(has(inline, "src/content/home/index.en.yaml", "line 1", PLAIN), inline.join("\n"));
+  const between = norm((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("items:", "# about items\nitems:"); });
+  assert.ok(has(between, "index.en.yaml", "[comments]", "line 5", "about items"), between.join("\n"));
+  const late = norm((f) => { f["src/content/home/index.en.yaml"] = `\n# after a blank line\n` + f["src/content/home/index.en.yaml"]; });
+  assert.ok(has(late, "index.en.yaml", "line 2"), late.join("\n"));
+  const split = norm((f) => { f["src/content/home/index.en.yaml"] = `# top\n\n# second block\n` + f["src/content/home/index.en.yaml"]; });
+  assert.equal(split.length, 1, split.join("\n"));
+  assert.ok(has(split, "line 3", "second block"));
+});
+
+test("normalise reports only comments: other rules' findings do not block it", () => {
+  assert.deepEqual(norm((f) => { f["src/content/home/index.en.yaml"] += `extra: 1\n`; f["src/content/site.json"] = `{"name":""}`; }), []);
+});
+
+test("planted normalise via the CLI: --normalise exits 1 and prints the offending file and line; exits 0 when only a leading block is left", () => {
+  const bin = fileURLToPath(new URL("../bin/cms-check.mjs", import.meta.url));
+  const bad = site((f) => { f["src/content/home/index.en.yaml"] = f["src/content/home/index.en.yaml"].replace("items:", "# about items\nitems:"); });
+  const r = spawnSync(process.execPath, [bin, "--root", bad, "--normalise"], { encoding: "utf8" });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /src\/content\/home\/index\.en\.yaml \[comments\] line 5/);
+  assert.match(r.stderr, /normalisation refused/);
+  const ok = site((f) => { f["src/content/home/index.en.yaml"] = `# header\n` + f["src/content/home/index.en.yaml"]; });
+  const r2 = spawnSync(process.execPath, [bin, "--root", ok, "--normalise"], { encoding: "utf8" });
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /normalisation may start/);
 });
 
 test("a # inside a quoted string or a markdown body is not a comment", () => {

@@ -2,6 +2,15 @@
 
 All notable changes. Semver.
 
+## 1.1.1 — 2026-12-04
+
+The CMS check names a value cut short by ` #`, and gets a gate for normalisation passes. The Turnstile code (`contact-guard`, `turnstile-client`, `gates`, `astro`) is byte-identical to 1.1.0.
+
+- `comments` rule: a comment that follows a plain (unquoted) value on the same line is reported as "a ' #' ends a plain YAML value; quote it if it was text", with the comment text, file and line. In 1.1.0 this was a generic comment finding, and removing the "comment" deleted the rest of a sentence (solvetus.com, English Subsigno page, 2026-12-04).
+- Comments are now read from the YAML syntax tree: exact line numbers, one finding per comment line (1.1.0 reported one per comment block, at an approximate line). On the solvetus.com tree before its 2026-12-04 cleanup both versions flag the same 60 files.
+- `--normalise` (CLI) / `normalise: true` (API): the gate before a normalisation pass. Exits 1 while any comment is not part of the leading block at line 1 of the YAML, printing each file and line; findings of the other rules do not block it.
+- Tests: one planted failure per new behaviour (plain-value cut in YAML, a list item and front matter; normalise refusing an inline comment, a comment between keys and a block not at line 1; the CLI exit codes), plus a guard that other comments keep the generic message. 22 CMS tests, 74 in all.
+
 ## 1.1.0 — 2026-12-03
 
 New: a static savable-entry check for Sveltia CMS sites. The Turnstile code (`contact-guard`, `turnstile-client`, `gates`, `astro`) is byte-identical to 1.0.1.

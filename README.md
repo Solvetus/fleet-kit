@@ -114,25 +114,28 @@ Or `fleet-kit-check --form-pages /en,/pt [--dist dist] [--headers public/_header
 
 ## CMS check (Sveltia)
 
-`fleet-kit-cms-check [--root .] [--config public/admin/config.yml] [--rules savable,declared,comments,whitespace]` reads the site's Sveltia `config.yml` and every content file it names (YAML, JSON, Markdown front matter; `multiple_folders`, `multiple_files`, `{{locale}}` file paths and `single_file`), and exits 1 on any problem. Put it at the start of `npm run build`. It needs the `yaml` package in the site (an optional peer dependency; nothing else is required).
+`fleet-kit-cms-check [--root .] [--config public/admin/config.yml] [--rules savable,declared,comments,whitespace] [--normalise]` reads the site's Sveltia `config.yml` and every content file it names (YAML, JSON, Markdown front matter; `multiple_folders`, `multiple_files`, `{{locale}}` file paths and `single_file`), and exits 1 on any problem. Put it at the start of `npm run build`. It needs the `yaml` package in the site (an optional peer dependency; nothing else is required).
 
 | Rule | Fails when | Why it matters |
 |---|---|---|
 | `savable` | a field Sveltia treats as required is empty (`required` defaults to true; an empty list counts as empty); a list is outside `min`/`max`; a string breaks its `pattern`; a number is outside `min`/`max` or not a number; a select holds a value that is not an option | Sveltia refuses to save the entry, so the owner cannot edit it |
 | `declared` | a content file has a key (or a markdown body) that `config.yml` does not declare | Sveltia drops it on the next save |
-| `comments` | a `#` comment in a YAML file or in front matter | Sveltia drops comments on save, so nothing meaningful may live there |
+| `comments` | a `#` comment in a YAML file or in front matter, one finding per comment line. After a plain (unquoted) value on the same line it reads "a ' #' ends a plain YAML value; quote it if it was text" (since 1.1.1) | Sveltia drops comments on save, so nothing meaningful may live there; and in a plain value ` #` starts a comment, so the rest of the sentence was never part of the value (`title: after the #, which` parses as `after the`) |
 | `whitespace` | a string starts or ends with whitespace (NBSP and U+202F included) | Sveltia trims it on save; the template must own the spacing |
 
 Sveltia semantics used: with i18n on, a field is checked in the default locale, and in the other locales only when it has `i18n: true`; an optional object or list that is empty is not descended into; `hidden` and `code` fields are skipped. This is a fast static approximation: the ground truth is a real save in Sveltia's local-repository mode, which the private `solvetus-OPS-fleetkit` repo's `tools/cms-harness` automates. Not covered: TOML files, `nested` folder collections, `filter`, and editor-side widget limits (for example image types).
 
+**Before a normalisation pass** (saving every entry once so the files take the CMS's own form), run `fleet-kit-cms-check --normalise`. It exits 1 while any comment is not part of the leading block at line 1 of its file (line 1 of the YAML: in a Markdown file, the line after `---`), and prints each file and line. The save drops every comment, so a leading header block that has already been moved to a `config.yml` hint or the repo docs is fine; any other comment is either text that was cut short or a note that would vanish without anyone deciding so. On success it says how many leading comment lines the save will drop.
+
 ```js
 import { cmsCheckProblems } from "@solvetus/fleet-kit/cms-check";
 const problems = cmsCheckProblems({ root: ".", rules: ["savable", "declared"] }); // [] = pass
+const blockers = cmsCheckProblems({ root: ".", normalise: true });                // [] = normalisation may start
 ```
 
 ## Tests and releases
 
-`npm test` (`node --test`, no dependencies): the guard's 11 behaviours asserted directly, the shipped self-test and five planted-bug guards it must catch, the loader against a stubbed DOM, and one planted failure per gate over a throwaway dist, and for the CMS check a clean fixture site plus one planted failure per rule and per i18n structure. The test suite needs `npm ci` (the one devDependency is `yaml`, for the CMS check fixtures). Semver; see [CHANGELOG](CHANGELOG.md). A `v*` tag creates the GitHub Release from the tag message (`release.yml`, `gh` CLI only) and publishes to npm through GitHub OIDC trusted publishing, with provenance (`publish.yml`, no token stored). Verify an install with `npm audit signatures`; 1.0.0 was published by hand and has no provenance, 1.0.1 and later do.
+`npm test` (`node --test`, no dependencies): the guard's 11 behaviours asserted directly, the shipped self-test and five planted-bug guards it must catch, the loader against a stubbed DOM, and one planted failure per gate over a throwaway dist, and for the CMS check a clean fixture site plus one planted failure per rule, per i18n structure and per 1.1.1 behaviour (plain-value cut, the normalise gate). The test suite needs `npm ci` (the one devDependency is `yaml`, for the CMS check fixtures). Semver; see [CHANGELOG](CHANGELOG.md). A `v*` tag creates the GitHub Release from the tag message (`release.yml`, `gh` CLI only) and publishes to npm through GitHub OIDC trusted publishing, with provenance (`publish.yml`, no token stored). Verify an install with `npm audit signatures`; 1.0.0 was published by hand and has no provenance, 1.0.1 and later do.
 
 ## License
 
